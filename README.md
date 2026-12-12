@@ -69,6 +69,7 @@ The `.env` file goes in the **`backend/`** folder, next to `package.json`. Only 
 | `RATE_LIMIT_PER_10_MIN` | `8` | Summaries per visitor in any 10 minutes |
 | `RATE_LIMIT_PER_DAY` | `30` | Summaries per visitor per day |
 | `GLOBAL_DAILY_LIMIT` | `300` | Summaries per day for everyone together, keeps the free AI quota safe |
+| `NOTIFY_EMAIL_TO`, `SMTP_USER`, `SMTP_PASSWORD` | (off) | Optional email alerts for new visitors and summaries over SMTP (Gmail app password) |
 
 Check it works: `curl -X POST localhost:4000/api/summarize -H "Content-Type: application/json" -d '{"url":"https://www.paulgraham.com/greatwork.html"}'`
 

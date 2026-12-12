@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { TtlCache } from "./cache.js";
+import * as notify from "./notify.js";
 import { scrape } from "./scrape.js";
 import { UserError } from "./safe-url.js";
 import { summarise } from "./summarise.js";
@@ -35,7 +36,16 @@ const limiters = [
   limit(24 * 60 * 60 * 1000, Number(process.env.GLOBAL_DAILY_LIMIT ?? 300), "The demo has used up today's free AI quota. Please try again tomorrow.", true),
 ];
 
-const Body = z.object({ url: z.string().min(4).max(2048) });
+const Visit = z.object({ path: z.string().max(300).default("/"), referrer: z.string().max(300).default(""), owner: z.boolean().default(false) });
+
+/** The page calls this once per browser session. Bots that don't run JavaScript never reach it. */
+app.post("/api/visit", (req: Request, res: Response) => {
+  const v = Visit.safeParse(req.body ?? {});
+  if (v.success && !v.data.owner) notify.visit(req.ip ?? "", req.get("user-agent") ?? "", v.data.referrer, v.data.path);
+  res.json({ ok: true });
+});
+
+const Body = z.object({ url: z.string().min(4).max(2048), owner: z.boolean().optional() });
 const cache = new TtlCache<object>(24 * 60 * 60 * 1000);
 const cacheKey = (u: string) => u.trim().replace(/#.*$/, "").replace(/\/$/, "").toLowerCase();
 const withScheme = (u: string) => (/^[a-z]+:\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`);
@@ -50,7 +60,7 @@ function fromCache(req: Request, res: Response, next: NextFunction) {
 
 app.post("/api/summarize", fromCache, ...limiters, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { url } = Body.parse(req.body);
+    const { url, owner } = Body.parse(req.body);
     const started = Date.now();
     const target = withScheme(url);
     const page = await scrape(target);
@@ -60,6 +70,7 @@ app.post("/api/summarize", fromCache, ...limiters, async (req: Request, res: Res
       summary,
     };
     cache.set(cacheKey(target), body);
+    if (!owner) notify.summarised(req.ip ?? "", page.url, page.title);
     res.json({ ...body, cached: false, tookMs: Date.now() - started });
   } catch (e) {
     next(e);

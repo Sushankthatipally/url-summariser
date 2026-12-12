@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { sendVisit } from "@/lib/api";
 import { Navbar } from "@/components/navbar";
 import { Summariser, type SummariserHandle } from "@/components/summariser";
 
 export function AppShell() {
   const ref = useRef<SummariserHandle>(null);
   const [activeUrl, setActiveUrl] = useState<string>();
+  useEffect(() => { sendVisit(); }, []);
   return (
     <>
       <Navbar

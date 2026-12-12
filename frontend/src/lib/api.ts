@@ -29,13 +29,36 @@ export interface SummaryResult {
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
 
+/** ?me=1 marks the owner's browser so their own use never sends alert emails. */
+export function isOwner(): boolean {
+  if (typeof window === "undefined") return false;
+  const url = new URL(location.href);
+  if (url.searchParams.get("me") === "1") {
+    localStorage.setItem("skim:me", "1");
+    url.searchParams.delete("me");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  }
+  return localStorage.getItem("skim:me") === "1";
+}
+
+export function sendVisit() {
+  if (sessionStorage.getItem("skim:visit")) return;
+  sessionStorage.setItem("skim:visit", "1");
+  fetch(`${API_URL}/api/visit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: location.pathname, referrer: document.referrer, owner: isOwner() }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function summarize(url: string, signal?: AbortSignal): Promise<SummaryResult> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}/api/summarize`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, owner: isOwner() }),
       signal,
     });
   } catch (e) {
