@@ -71,7 +71,7 @@ export function SummaryCard({ result, onReset }: { result: SummaryResult; onRese
           {page.kind === "video" ? (
             <>
               <span className="flex items-center gap-1.5"><PlayCircle className="size-3.5" />{page.minutes ? `${page.minutes} min video, now 30 seconds` : "Video"}</span>
-              <span className="flex items-center gap-1.5"><Captions className="size-3.5" />{page.source === "transcript" ? "From the transcript" : "From the description (no captions)"}</span>
+              <span className="flex items-center gap-1.5"><Captions className="size-3.5" />{page.source === "transcript" ? "From the transcript" : page.source === "video" ? "AI watched the video" : "From the description (no captions)"}</span>
             </>
           ) : (
             <>
@@ -134,7 +134,7 @@ export function SummaryCard({ result, onReset }: { result: SummaryResult; onRese
             </motion.section>
 
             {page.truncated && (
-              <p className="rounded-xl bg-muted px-4 py-2.5 text-xs text-muted-foreground">{page.kind === "video" ? "This is a long video, so the summary covers roughly its first part." : "This is a long page, so the summary covers its first part."}</p>
+              <p className="rounded-xl bg-muted px-4 py-2.5 text-xs text-muted-foreground">{page.kind === "video" ? "This is a long video, so the summary covers its first part (up to about 75 minutes)." : "This is a long page, so the summary covers its first part."}</p>
             )}
             <div className="flex justify-end">
               <Button variant="ghost" size="sm" onClick={onReset} className="text-muted-foreground">Summarise another link</Button>

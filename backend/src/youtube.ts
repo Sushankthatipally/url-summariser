@@ -88,6 +88,18 @@ async function transcript(tracks: Track[]): Promise<string | null> {
   }
 }
 
+/** Title and channel from YouTube's public oEmbed endpoint, which works even where the player API is blocked. */
+async function oembed(id: string, url: string): Promise<Video | null> {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const d = (await r.json()) as { title?: string; author_name?: string };
+    return d.title ? { id, url, title: d.title, channel: d.author_name ?? "YouTube", description: "", transcript: null, lengthSeconds: 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchVideo(id: string): Promise<Video> {
   const url = `https://www.youtube.com/watch?v=${id}`;
   const app = await androidPlayer(id);
@@ -104,7 +116,12 @@ export async function fetchVideo(id: string): Promise<Video> {
     };
   }
 
-  // Fallback: read the public watch page (details and description; its caption links usually need a browser token).
+  // YouTube often blocks cloud servers ("confirm you're not a bot"). oEmbed still gives the title and channel,
+  // and the summariser then lets the model watch the video itself.
+  const basic = await oembed(id, url);
+  if (basic) return basic;
+
+  // Last resort: read the public watch page.
   const res = await fetch(`${url}&hl=en`, {
     headers: { "user-agent": UA, cookie: COOKIE, "accept-language": "en" },
     signal: AbortSignal.timeout(12_000),

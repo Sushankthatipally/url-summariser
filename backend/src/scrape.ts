@@ -9,6 +9,7 @@ const TIMEOUT_MS = 12_000;
 // Long enough for most articles and a 1 to 2 hour talk, still well inside the free tier's tokens per minute.
 export const MAX_CHARS = 60_000;
 const MAX_VIDEO_CHARS = 120_000;
+export const VIDEO_SECONDS_LIMIT = 75 * 60; // the AI watches at most the first 75 minutes (free tier token budget)
 
 export interface Page {
   url: string;
@@ -21,7 +22,7 @@ export interface Page {
   truncated: boolean;
   favicon: string;
   kind: "article" | "video";
-  source: "page" | "transcript" | "description";
+  source: "page" | "transcript" | "description" | "video";
   minutes?: number;
 }
 
@@ -74,13 +75,19 @@ async function scrapeVideo(id: string): Promise<Page> {
   const spoken = v.transcript?.replace(/\[[^\]]{1,30}\]/g, " ").replace(/\s+/g, " ").trim() ?? "";
   if (spoken.split(/\s+/).filter(Boolean).length < 80) v.transcript = null;
   else v.transcript = spoken;
-  const body = v.transcript ?? v.description;
-  const words = body.split(/\s+/).filter(Boolean).length;
-  if (words < 25) {
-    throw new UserError("This video has no captions and almost no description, so there's nothing to summarise.", 422);
+  const minutes = v.lengthSeconds ? Math.max(1, Math.round(v.lengthSeconds / 60)) : undefined;
+  if (!v.transcript) {
+    // No transcript we can read: the AI watches the video directly (see summarise.ts).
+    return {
+      url: v.url, title: v.title, site: "YouTube", byline: v.channel, excerpt: null, text: "", words: 0,
+      truncated: v.lengthSeconds > VIDEO_SECONDS_LIMIT,
+      favicon: "https://www.youtube.com/favicon.ico", kind: "video", source: "video", minutes,
+    };
   }
+  const body = v.transcript;
+  const words = body.split(/\s+/).filter(Boolean).length;
   const header = `Video by ${v.channel}${v.lengthSeconds ? `, ${Math.round(v.lengthSeconds / 60)} minutes long` : ""}.`;
-  const text = clean(`${header}\n\n${v.transcript ? "Transcript:\n" + v.transcript : "Video description (no captions available):\n" + v.description}`);
+  const text = clean(`${header}\n\nTranscript:\n${v.transcript}`);
   const truncated = text.length > MAX_VIDEO_CHARS;
   return {
     url: v.url,
@@ -93,8 +100,8 @@ async function scrapeVideo(id: string): Promise<Page> {
     truncated,
     favicon: "https://www.youtube.com/favicon.ico",
     kind: "video",
-    source: v.transcript ? "transcript" : "description",
-    minutes: v.lengthSeconds ? Math.max(1, Math.round(v.lengthSeconds / 60)) : undefined,
+    source: "transcript",
+    minutes,
   };
 }
 

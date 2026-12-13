@@ -15,7 +15,7 @@ export interface PageInfo {
   words: number;
   truncated: boolean;
   kind?: "article" | "video";
-  source?: "page" | "transcript" | "description";
+  source?: "page" | "transcript" | "description" | "video";
   minutes?: number;
 }
 

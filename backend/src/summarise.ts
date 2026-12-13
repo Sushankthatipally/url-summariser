@@ -1,6 +1,6 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, MediaResolution, Type } from "@google/genai";
 import { z } from "zod";
-import type { Page } from "./scrape.js";
+import { VIDEO_SECONDS_LIMIT, type Page } from "./scrape.js";
 import { UserError } from "./safe-url.js";
 
 // Free tier: Flash-Lite allows about 500 requests a day, Flash about 20, so Lite goes first.
@@ -47,8 +47,15 @@ export const noDashes = (s: string) =>
   s.replace(/\s*\u2014\s*/g, ", ").replace(/(\d)\s*\u2013\s*(\d)/g, "$1 to $2").replace(/\s*\u2013\s*/g, ", ").replace(/,\s*,/g, ",").trim();
 
 export async function summarise(page: Page): Promise<Summary> {
-  const what = page.kind === "video" ? (page.source === "transcript" ? "a YouTube video (from its transcript)" : "a YouTube video (from its description only, no captions)") : "a web page";
+  const watching = page.source === "video";
+  const what = page.kind === "video" ? (page.source === "transcript" ? "a YouTube video (from its transcript)" : "a YouTube video (watch it, sound included)") : "a web page";
   const prompt = `You are summarising ${what}.\nTitle: ${page.title}\nSite: ${page.site}\nURL: ${page.url}${page.truncated ? "\n(Only the first part of a long page is included.)" : ""}\n\nPage text:\n${page.text}`;
+  const contents = watching
+    ? [{ role: "user", parts: [
+        { fileData: { fileUri: page.url }, videoMetadata: { fps: 0.2, endOffset: `${VIDEO_SECONDS_LIMIT}s` } },
+        { text: `You are summarising ${what}.\nTitle: ${page.title}\nChannel: ${page.byline ?? "unknown"}${page.truncated ? "\n(Only the first 75 minutes are included.)" : ""}` },
+      ] }]
+    : prompt;
   let lastError: unknown;
   let rateLimited = false;
   // Try the main model, then a lighter fallback (separate free quota) if it errors or returns bad JSON.
@@ -56,8 +63,11 @@ export async function summarise(page: Page): Promise<Summary> {
     try {
       const res = await ai().models.generateContent({
         model,
-        contents: prompt,
-        config: { systemInstruction: SYSTEM, responseMimeType: "application/json", responseSchema: schema, temperature: 0.3 },
+        contents,
+        config: {
+          systemInstruction: SYSTEM, responseMimeType: "application/json", responseSchema: schema, temperature: 0.3,
+          ...(watching ? { mediaResolution: MediaResolution.MEDIA_RESOLUTION_LOW } : {}),
+        },
       });
       const parsed = Summary.parse(JSON.parse(res.text ?? ""));
       return {
